@@ -436,6 +436,68 @@ await test("quiet 生成和真实聊天数组都不会被替换", async () => {
     assert.equal(ctx.chat[0].mes, "第 0 条消息的正文");
 });
 
+const HTML_MESSAGE = `> [!NOTE]
+> **我** > <div align="right">
+> <table style="border:none; background-color:transparent;">
+> <tr>
+> <td style="background-color: #ffffff; color: #000; border-radius: 6px; padding: 8px 12px; max-width: 80%; line-height: 1.4; border: 1px solid #e7e7e7; font-size: 14px;">
+> 沈悦，你进去都有小十分钟了。
+> </td>
+> <td style="vertical-align: top; width: 40px;">
+> <img src="https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png" width="35" height="35" style="border-radius: 4px; margin-left: 8px;">
+> </td>
+> </tr>
+> </table>
+> </div>`;
+
+await test("带 HTML 模板的消息在总结 prompt 里被压成纯文本，原始消息与指纹不变", async () => {
+    const chat = makeChat(10);
+    chat[3].mes = HTML_MESSAGE;
+    chat[4].mes = HTML_MESSAGE;
+    const { ctx, $, click, intercept } = await createHarness(chat);
+
+    await click("ml_btn_compress");
+    const preview = $("ml_modal_preview").textContent;
+
+    assert.ok(preview.includes("沈悦，你进去都有小十分钟了。"), "真实对话应保留");
+    assert.ok(!preview.includes("<div"), "不应把 HTML 标签送进 prompt");
+    assert.ok(!preview.includes("background-color"), "不应把内联样式送进 prompt");
+    assert.ok(!preview.includes("cdn.pixabay.com"), "装饰性图片地址应丢弃");
+    assert.ok(!preview.includes("**"), "markdown 强调符号应去掉");
+
+    await click("ml_modal_confirm");
+    assert.equal(ctx.chat[3].mes, HTML_MESSAGE, "原始消息不能被改");
+
+    const coreChat = await intercept();
+    assert.equal(coreChat.length, 7, "边界仍按原始消息指纹定位");
+    assert.equal(coreChat[1].mes, HTML_MESSAGE, "保留原文的消息保持原样发送");
+});
+
+await test("预算按纯文本长度计算：HTML 很长但文字很短的消息不会被白占额度", async () => {
+    const chat = Array.from({ length: 20 }, (_, index) => makeMessage(
+        index,
+        `<div style="${"x".repeat(5000)}">消息${index}的文字</div>`,
+    ));
+    const { $, click } = await createHarness(chat);
+
+    await click("ml_btn_compress");
+    assert.ok($("ml_modal_title").textContent.includes("本次压缩 14 条消息"),
+        "去掉 HTML 后每条只占几个字，14 条可压缩消息应一次全部放入预算");
+    const preview = $("ml_modal_preview").textContent;
+    assert.ok(preview.includes("消息0的文字") && preview.includes("消息13的文字"));
+    assert.ok(!preview.includes("xxxx"));
+});
+
+await test("模型返回带 HTML 标记的摘要会被清洗后再保存", async () => {
+    const { ctx, click } = await createHarness(makeChat(10), {}, {
+        generate: async () => `<div style="color:red"><b>摘要正文</b></div>\n**重要**`,
+    });
+    await click("ml_btn_compress");
+    await click("ml_modal_confirm");
+
+    assert.equal(stateOf(ctx).summary, "摘要正文\n\n重要");
+});
+
 // --------------- 汇总 ---------------
 
 const failed = results.filter(result => !result.ok);

@@ -277,7 +277,8 @@ function planCompression(chat, state, keepRecent) {
     const selected = [];
     let used = 0;
     for (const item of candidates) {
-        const cost = Math.min(String(item.message.mes ?? "").length, MAX_MESSAGE_CHARS) + 24;
+        // 预算按“去掉 HTML 后的纯文本”算，和实际拼进 prompt 的内容一致
+        const cost = Math.min(flattenForPrompt(item.message.mes).length, MAX_MESSAGE_CHARS) + 24;
         if (selected.length > 0 && used + cost > MAX_TRANSCRIPT_CHARS) break;
         selected.push(item);
         used += cost;
@@ -294,9 +295,72 @@ function planCompression(chat, state, keepRecent) {
     };
 }
 
-/** 截断过长的单条消息 */
+// --------------- 文本清洗 ---------------
+
+const NAMED_ENTITIES = Object.freeze({
+    nbsp: " ",
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: "\"",
+    apos: "'",
+});
+
+function codePointToString(code) {
+    if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return null;
+    try {
+        return String.fromCodePoint(code);
+    } catch (error) {
+        return null;
+    }
+}
+
+/** 解码常见 HTML 实体（不依赖 DOM） */
+function decodeHtmlEntities(text) {
+    return String(text).replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (match, code) => {
+        const lower = code.toLowerCase();
+        if (lower.startsWith("#x")) return codePointToString(parseInt(lower.slice(2), 16)) ?? match;
+        if (lower.startsWith("#")) return codePointToString(parseInt(lower.slice(1), 10)) ?? match;
+        return NAMED_ENTITIES[lower] ?? match;
+    });
+}
+
+/**
+ * 把带 HTML / 样式 / markdown 装饰的消息压成纯文本。
+ *
+ * ST 里的消息常常整条套着 HTML 模板（表格、内联 style、头像 img），
+ * 真实对话只占几个百分点。这些标记进总结 prompt 只会白占字符预算、
+ * 干扰摘要，还可能被模型原样抄进摘要（摘要作为 system 消息每轮都发）。
+ *
+ * 只用于进 prompt 的文本和摘要输出；原始消息与指纹（fpOf/keyOf）不受影响。
+ */
+function flattenForPrompt(text) {
+    let body = String(text ?? "");
+    // 样式/脚本块连同内容一起丢掉
+    body = body.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    // 图片只保留 alt（通常是空的头像占位），其余直接丢
+    body = body.replace(/<img\b[^>]*\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi, (_, doubleQuoted, singleQuoted) => ` ${doubleQuoted ?? singleQuoted ?? ""} `);
+    body = body.replace(/<img\b[^>]*>/gi, " ");
+    // 换行与块级标签转成换行，避免前后文字粘在一起
+    body = body.replace(/<br\s*\/?>/gi, "\n");
+    body = body.replace(/<\/?(?:div|p|tr|td|th|li|ul|ol|table|tbody|thead|tfoot|blockquote|h[1-6]|section|article|header|footer|details|summary)\b[^>]*>/gi, "\n");
+    // 其余标签连同属性一起删掉，只留标签之间的文字
+    body = body.replace(/<\/?[a-zA-Z][^>]*>/g, " ");
+    // 标签删完再解实体，避免 &lt;div&gt; 这类正文被误当标签删掉
+    body = decodeHtmlEntities(body);
+    // markdown 装饰：引用前缀、强调、行内代码标记
+    body = body.replace(/^[ \t]*>[ \t]?/gm, "");
+    body = body.replace(/\*\*|__|~~|`/g, "");
+    // 折叠空白
+    body = body.replace(/[ \t\u00a0]+/g, " ");
+    body = body.replace(/ *\n */g, "\n");
+    body = body.replace(/\n{3,}/g, "\n\n");
+    return body.trim();
+}
+
+/** 截断过长的单条消息（先压掉格式噪音，再按纯文本截断） */
 function clipMessageText(text) {
-    const body = String(text ?? "");
+    const body = flattenForPrompt(text);
     if (body.length <= MAX_MESSAGE_CHARS) return body;
     return `${body.slice(0, MAX_MESSAGE_CHARS)}…（已省略 ${body.length - MAX_MESSAGE_CHARS} 字）`;
 }
@@ -349,7 +413,8 @@ async function generateSummary(prompt) {
         throw new Error("当前 SillyTavern 版本不支持 generateRaw，无法生成摘要");
     }
     const result = await ctx.generateRaw({ prompt, responseLength: SUMMARY_RESPONSE_TOKENS });
-    const summary = String(result ?? "").trim();
+    // 模型偶尔会把格式标记抄进摘要；摘要会作为 system 消息每轮发送，这里统一压成纯文本
+    const summary = flattenForPrompt(result);
     if (!summary) throw new Error("模型返回了空摘要");
     return summary;
 }

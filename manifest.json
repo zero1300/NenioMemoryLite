@@ -9,7 +9,7 @@
     "css": "style.css",
     "generate_interceptor": "memoryLiteInterceptor",
     "author": "zero1300",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "homePage": "",
     "update": ""
 }

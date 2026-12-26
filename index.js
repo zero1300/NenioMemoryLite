@@ -34,7 +34,7 @@ const STATE_VERSION = 1;
 /** 单条消息进入总结 prompt 时的截断长度（字符） */
 const MAX_MESSAGE_CHARS = 1200;
 /** 单次压缩的对话正文总预算（字符），超了只取最早一段，剩下的下次再压 */
-const MAX_TRANSCRIPT_CHARS = 8000;
+const MAX_TRANSCRIPT_CHARS = 32000;
 /** 已有摘要进入 prompt 的长度上限（字符） */
 const MAX_SUMMARY_CHARS = 1200;
 /** 生成摘要时给模型的回复长度上限（token） */

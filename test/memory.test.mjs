@@ -327,21 +327,22 @@ await test("边界消息被编辑过：靠“发送时间 + 发送者”兜底�
 });
 
 await test("超长对话按预算只取最早一段，剩下的留到下次", async () => {
-    const chat = Array.from({ length: 30 }, (_, index) =>
+    // 40 条，保留最近 6 条 → 34 条候选；每条 1200 字 + 24 开销，32000 字预算放得下 26 条
+    const chat = Array.from({ length: 40 }, (_, index) =>
         makeMessage(index, `#${index} ` + "长".repeat(3000)));
     const { ctx, $, click, rawCalls } = await createHarness(chat);
 
     await click("ml_btn_compress");
 
     const preview = $("ml_modal_preview").textContent;
-    assert.ok($("ml_modal_title").textContent.includes("本次压缩 6 条消息"), "每条 1200 字上限时，8000 字预算只放得下 6 条");
-    assert.ok(preview.includes("#0 ") && preview.includes("#5 "));
-    assert.ok(!preview.includes("#6 "), "第 7 条应留到下次");
+    assert.ok($("ml_modal_title").textContent.includes("本次压缩 26 条消息"), "每条 1200 字上限时，32000 字预算只放得下 26 条");
+    assert.ok(preview.includes("#0 ") && preview.includes("#25 "));
+    assert.ok(!preview.includes("#26 "), "第 27 条应留到下次");
     assert.ok(preview.includes("已省略"), "超长单条消息应标注截断");
 
     await click("ml_modal_confirm");
     assert.equal(rawCalls.length, 1);
-    assert.equal(stateOf(ctx).through.index, 5);
+    assert.equal(stateOf(ctx).through.index, 25);
 });
 
 await test("未压缩消息不超过保留条数时，提示没有可压缩的消息且不弹窗", async () => {

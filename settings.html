@@ -1,0 +1,37 @@
+<div class="ml-root">
+    <div class="ml-header">
+        <span class="ml-title">对话记忆精简</span>
+        <span class="ml-stats">
+            已压缩 <b id="ml_stat_covered">0</b> 条 · 未压缩 <b id="ml_stat_pending">0</b> 条
+        </span>
+    </div>
+    <div class="ml-status info" id="ml_status">点“压缩旧消息…”会先弹出预览，确认后才会调用模型。</div>
+
+    <div class="ml-field">
+        <label class="ml-check">
+            <input id="ml_enabled" type="checkbox" />
+            <span>生成时用摘要替换旧消息</span>
+        </label>
+        <div class="ml-hint">关闭后摘要仍然保留，只是不再替换上下文。</div>
+    </div>
+
+    <div class="ml-field">
+        <label for="ml_keep_recent">保留最近 <span id="ml_keep_recent_value">6</span> 条消息不压缩</label>
+        <input id="ml_keep_recent" type="range" min="0" max="20" step="1" />
+    </div>
+
+    <div class="ml-field">
+        <label for="ml_custom_prompt">自定义总结提示词</label>
+        <textarea id="ml_custom_prompt" rows="3" placeholder="留空使用默认提示词。填写后会替换默认的总结要求，数据部分和结尾的输出约束仍会自动附上。"></textarea>
+    </div>
+
+    <div class="ml-field">
+        <label for="ml_summary">当前摘要（可直接编辑）</label>
+        <textarea id="ml_summary" rows="6" placeholder="还没有摘要。点下方“压缩旧消息…”生成第一条。"></textarea>
+        <div class="ml-actions">
+            <button id="ml_btn_save_summary" class="menu_button" type="button">保存摘要</button>
+            <button id="ml_btn_compress" class="menu_button" type="button">压缩旧消息…</button>
+            <button id="ml_btn_clear" class="menu_button" type="button">清空摘要</button>
+        </div>
+    </div>
+</div>

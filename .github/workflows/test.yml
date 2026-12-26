@@ -1,0 +1,25 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Syntax check
+        run: |
+          cp index.js /tmp/index.mjs
+          node --check /tmp/index.mjs
+      - name: Validate manifest
+        run: node -e "const m=JSON.parse(require('fs').readFileSync('manifest.json','utf8')); if(!m.js||!m.generate_interceptor) throw new Error('manifest missing fields'); console.log('manifest ok', m.version)"
+      - name: Run regression tests
+        run: node test/memory.test.mjs
